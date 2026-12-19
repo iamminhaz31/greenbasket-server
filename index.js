@@ -1,7 +1,12 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import { MongoClient, ServerApiVersion } from "mongodb";
+import { getDb } from "./src/config/db.js";
+import meRoutes from "./src/routes/me.routes.js";
+import storeRoutes from "./src/routes/stores.routes.js";
+import productRoutes from "./src/routes/products.routes.js";
+import managerProductRoutes from "./src/routes/manager.products.routes.js";
+import { errorHandler, notFound } from "./src/middleware/error.js";
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -11,31 +16,14 @@ const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:3000")
   .split(",")
   .map((url) => url.trim());
 
+app.disable("x-powered-by");
 app.use(
   cors({
     origin: allowedOrigins,
     credentials: true,
   })
 );
-app.use(express.json());
-
-// MongoDB connection (cached for serverless)
-const client = new MongoClient(process.env.MONGODB_URI, {
-  serverApi: {
-    version: ServerApiVersion.v1,
-    strict: true,
-    deprecationErrors: true,
-  },
-});
-
-let db;
-export async function getDb() {
-  if (!db) {
-    await client.connect();
-    db = client.db(process.env.DB_NAME || "greenbasket");
-  }
-  return db;
-}
+app.use(express.json({ limit: "1mb" }));
 
 app.get("/", (req, res) => {
   res.json({ message: "GreenBasket server is running" });
@@ -43,14 +31,22 @@ app.get("/", (req, res) => {
 
 app.get("/api/health", async (req, res) => {
   try {
-    const database = await getDb();
-    await database.command({ ping: 1 });
+    const db = await getDb();
+    await db.command({ ping: 1 });
     res.json({ status: "ok", database: "connected" });
   } catch (error) {
     console.error(error);
     res.status(500).json({ status: "error", database: "not connected" });
   }
 });
+
+app.use("/api/me", meRoutes);
+app.use("/api/stores", storeRoutes);
+app.use("/api/products", productRoutes);
+app.use("/api/manager/products", managerProductRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
 
 // Run the server locally only (Vercel handles it in production)
 if (!process.env.VERCEL) {
