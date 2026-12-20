@@ -24,6 +24,9 @@ async function connect() {
     db.collection("products").createIndex({ storeId: 1, createdAt: -1 }),
     db.collection("products").createIndex({ category: 1, finalPrice: 1 }),
     db.collection("products").createIndex({ createdAt: -1 }),
+    db.collection("orders").createIndex({ orderNumber: 1 }, { unique: true }),
+    db.collection("orders").createIndex({ customerId: 1, createdAt: -1 }),
+    db.collection("orders").createIndex({ storeId: 1, createdAt: -1 }),
   ]).catch((error) => {
     console.error("Could not create indexes:", error.message);
   });
