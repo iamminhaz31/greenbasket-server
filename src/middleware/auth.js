@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { ObjectId } from "mongodb";
 import { getDb } from "../config/db.js";
 import { ROLES } from "../config/constants.js";
+import { userFilter } from "../utils/users.js";
 
 let authUrl;
 let keys;
@@ -21,11 +21,7 @@ function getAuthConfig() {
 
 async function findUser(userId) {
   const db = await getDb();
-  const conditions = [{ id: userId }, { _id: userId }];
-  if (ObjectId.isValid(userId)) {
-    conditions.push({ _id: new ObjectId(userId) });
-  }
-  return db.collection("user").findOne({ $or: conditions });
+  return db.collection("user").findOne(userFilter(userId));
 }
 
 // Reads "Authorization: Bearer <token>", verifies it and loads the user from the database.
@@ -73,6 +69,8 @@ export async function requireAuth(req, res, next) {
       email: user.email,
       image: user.image || null,
       role: user.role || ROLES.CUSTOMER,
+      phone: user.phone || "",
+      address: user.address || "",
     };
     next();
   } catch (error) {
