@@ -6,6 +6,7 @@ import meRoutes from "./src/routes/me.routes.js";
 import storeRoutes from "./src/routes/stores.routes.js";
 import productRoutes from "./src/routes/products.routes.js";
 import managerProductRoutes from "./src/routes/manager.products.routes.js";
+import managerOrderRoutes from "./src/routes/manager.orders.routes.js";
 import orderRoutes from "./src/routes/orders.routes.js";
 import { errorHandler, notFound } from "./src/middleware/error.js";
 
@@ -45,6 +46,7 @@ app.use("/api/me", meRoutes);
 app.use("/api/stores", storeRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/manager/products", managerProductRoutes);
+app.use("/api/manager/orders", managerOrderRoutes);
 app.use("/api/orders", orderRoutes);
 
 app.use(notFound);
