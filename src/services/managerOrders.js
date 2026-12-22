@@ -3,7 +3,7 @@ import { getDb } from "../config/db.js";
 import { ORDER_STATUS, PAYMENT_METHODS } from "../config/constants.js";
 import { statusesBefore } from "../config/orderFlow.js";
 import { HttpError } from "../utils/HttpError.js";
-import { releaseStock } from "./orders.js";
+import { markRefundIfNeeded, releaseStock } from "./orders.js";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 
@@ -53,9 +53,10 @@ export async function updateOrderStatus({ orderId, storeId, status }) {
     throw new HttpError(409, "This order was just updated by someone else. Please refresh.");
   }
 
-  // A cancelled order gives its stock back
+  // A cancelled order gives its stock back, and a paid online order needs a refund
   if (status === ORDER_STATUS.CANCELLED) {
     await releaseStock(db, updated.items);
+    await markRefundIfNeeded(db, updated);
   }
 
   return updated;

@@ -6,6 +6,7 @@ import {
   DELIVERY_CHARGE,
   FREE_DELIVERY_ABOVE,
   ORDER_STATUS,
+  PAYMENT_METHODS,
 } from "../config/constants.js";
 import { HttpError } from "../utils/HttpError.js";
 
@@ -126,7 +127,7 @@ export async function releaseStock(db, items) {
 }
 
 // Takes stock one product at a time. A product can only go down if enough stock is left.
-async function reserveStock(db, groups) {
+export async function reserveStock(db, groups) {
   const reserved = [];
 
   for (const group of groups) {
@@ -167,7 +168,54 @@ async function insertOrder(db, order) {
   throw new Error("Could not create a unique order number");
 }
 
-// Creates one order for every store in the cart
+// Creates one order for every store. Used by Cash on Delivery and by successful online payments.
+export async function insertOrdersForGroups(
+  db,
+  { customer, groups, delivery, paymentMethod, payment = {} }
+) {
+  const now = new Date();
+  const created = [];
+
+  try {
+    for (const group of groups) {
+      const order = await insertOrder(db, {
+        customerId: customer.id,
+        customerName: customer.name,
+        customerEmail: customer.email,
+        storeId: group.storeId,
+        storeName: group.storeName,
+        managerId: group.managerId,
+        items: group.items,
+        subtotal: group.subtotal,
+        discount: group.discount,
+        deliveryCharge: group.deliveryCharge,
+        total: group.total,
+        delivery,
+        paymentMethod,
+        paymentStatus: payment.status ?? "unpaid",
+        transactionId: payment.transactionId ?? null,
+        paidAt: payment.paidAt ?? null,
+        ...(payment.extra ?? {}),
+        status: ORDER_STATUS.PENDING,
+        statusHistory: [{ status: ORDER_STATUS.PENDING, at: now }],
+        createdAt: now,
+        updatedAt: now,
+      });
+      created.push(order);
+    }
+  } catch (error) {
+    // Undo everything so no half finished order is left behind
+    await db
+      .collection("orders")
+      .deleteMany({ _id: { $in: created.map((order) => order._id) } })
+      .catch(() => {});
+    throw error;
+  }
+
+  return created;
+}
+
+// Cash on Delivery: places one order for every store in the cart
 export async function createOrders({ user, cartItems, delivery, paymentMethod }) {
   const db = await getDb();
 
@@ -183,46 +231,29 @@ export async function createOrders({ user, cartItems, delivery, paymentMethod })
     throw new HttpError(409, "Some items just went out of stock. Please review your cart.");
   }
 
-  const now = new Date();
-  const created = [];
-
   try {
-    for (const group of groups) {
-      const order = await insertOrder(db, {
-        customerId: user.id,
-        customerName: user.name,
-        customerEmail: user.email,
-        storeId: group.storeId,
-        storeName: group.storeName,
-        managerId: group.managerId,
-        items: group.items,
-        subtotal: group.subtotal,
-        discount: group.discount,
-        deliveryCharge: group.deliveryCharge,
-        total: group.total,
-        delivery,
-        paymentMethod,
-        paymentStatus: "unpaid",
-        transactionId: null,
-        paidAt: null,
-        status: ORDER_STATUS.PENDING,
-        statusHistory: [{ status: ORDER_STATUS.PENDING, at: now }],
-        createdAt: now,
-        updatedAt: now,
-      });
-      created.push(order);
-    }
+    return await insertOrdersForGroups(db, {
+      customer: user,
+      groups,
+      delivery,
+      paymentMethod,
+    });
   } catch (error) {
-    // Undo everything so the customer is never charged stock for a failed order
-    await db
-      .collection("orders")
-      .deleteMany({ _id: { $in: created.map((order) => order._id) } })
-      .catch(() => {});
+    // The stock was taken for this order, so give it back
     await releaseStock(db, reservation.reserved).catch(() => {});
     throw error;
   }
+}
 
-  return created;
+// When a paid online order is cancelled, the money has to be returned to the customer
+export async function markRefundIfNeeded(db, order) {
+  if (order.paymentMethod === PAYMENT_METHODS.ONLINE && order.paymentStatus === "paid") {
+    await db
+      .collection("orders")
+      .updateOne({ _id: order._id }, { $set: { refundStatus: "pending", updatedAt: new Date() } });
+    return true;
+  }
+  return false;
 }
 
 // A customer cancels an order that the store has not started delivering yet
@@ -250,5 +281,7 @@ export async function cancelOrderForCustomer(orderId, customerId) {
   }
 
   await releaseStock(db, updated.items);
-  return updated;
+  const refund = await markRefundIfNeeded(db, updated);
+
+  return refund ? { ...updated, refundStatus: "pending" } : updated;
 }
