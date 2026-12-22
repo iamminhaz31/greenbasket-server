@@ -8,6 +8,7 @@ import productRoutes from "./src/routes/products.routes.js";
 import managerProductRoutes from "./src/routes/manager.products.routes.js";
 import managerOrderRoutes from "./src/routes/manager.orders.routes.js";
 import orderRoutes from "./src/routes/orders.routes.js";
+import paymentRoutes from "./src/routes/payments.routes.js";
 import adminRoutes from "./src/routes/admin.routes.js";
 import { errorHandler, notFound } from "./src/middleware/error.js";
 
@@ -27,6 +28,8 @@ app.use(
   })
 );
 app.use(express.json({ limit: "1mb" }));
+// SSLCommerz sends its payment result as a form
+app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 
 app.get("/", (req, res) => {
   res.json({ message: "GreenBasket server is running" });
@@ -49,6 +52,7 @@ app.use("/api/products", productRoutes);
 app.use("/api/manager/products", managerProductRoutes);
 app.use("/api/manager/orders", managerOrderRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/payments", paymentRoutes);
 app.use("/api/admin", adminRoutes);
 
 app.use(notFound);
