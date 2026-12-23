@@ -10,6 +10,7 @@ import managerOrderRoutes from "./src/routes/manager.orders.routes.js";
 import orderRoutes from "./src/routes/orders.routes.js";
 import paymentRoutes from "./src/routes/payments.routes.js";
 import statsRoutes from "./src/routes/stats.routes.js";
+import assistantRoutes from "./src/routes/assistant.routes.js";
 import adminRoutes from "./src/routes/admin.routes.js";
 import { errorHandler, notFound } from "./src/middleware/error.js";
 
@@ -55,6 +56,7 @@ app.use("/api/manager/orders", managerOrderRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/stats", statsRoutes);
+app.use("/api/assistant", assistantRoutes);
 app.use("/api/admin", adminRoutes);
 
 app.use(notFound);
